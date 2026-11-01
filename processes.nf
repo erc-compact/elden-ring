@@ -323,6 +323,58 @@ process palClean {
         error "palClean: no telescope_id defined for telescope '${telescope}' in params.palClean.telescope_id_map"
     }
     def pc = params.palClean
+    // Optional ordered chain: palClean.chain = [[type: 'cuda_fourier_mask', strong_z: 5.0, ...], ...], one map per
+    // stage, keys written in the given order, a list of lists (frequency_ranges) as a block list. Without it the
+    // fixed fourier_mask -> eigenclip -> static_channel_mask chain is written from the per-stage blocks, unchanged.
+    def chain_yaml
+    if (pc.chain) {
+        chain_yaml = pc.chain.collect { stage ->
+            if (!stage.type) {
+                error "palClean: every entry of params.palClean.chain needs a 'type'"
+            }
+            def lines = ["      - implementation:", "          type: ${stage.type}"]
+            stage.findAll { k, v -> k != 'type' }.each { k, v ->
+                if (v instanceof List && v && v.every { it instanceof List }) {
+                    lines << "          ${k}:"
+                    v.each { r -> lines << "            - [${r.join(', ')}]" }
+                } else if (v instanceof List) {
+                    lines << "          ${k}: [${v.join(', ')}]"
+                } else {
+                    lines << "          ${k}: ${v}"
+                }
+            }
+            lines.join('\n')
+        }.join('\n')
+    } else {
+        chain_yaml = """\
+      - implementation:
+          type: cuda_fourier_mask
+          fft_length: ${pc.fourier_mask.fft_length}
+          noise_fraction: ${pc.fourier_mask.noise_fraction}
+          use_log: ${pc.fourier_mask.use_log}
+          strong_z: ${pc.fourier_mask.strong_z}
+          weak_z: ${pc.fourier_mask.weak_z}
+          channel_strong_z: ${pc.fourier_mask.channel_strong_z}
+          channel_weak_z: ${pc.fourier_mask.channel_weak_z}
+          min_weak_channel_fraction: ${pc.fourier_mask.min_weak_channel_fraction}
+          neighbour_chan_radius: ${pc.fourier_mask.neighbour_chan_radius}
+          neighbour_bin_radius: ${pc.fourier_mask.neighbour_bin_radius}
+          dilate_chan: ${pc.fourier_mask.dilate_chan}
+          dilate_bin: ${pc.fourier_mask.dilate_bin}
+          k_min: ${pc.fourier_mask.k_min}
+          replacement: ${pc.fourier_mask.replacement}
+          scale_floor: ${pc.fourier_mask.scale_floor}
+      - implementation:
+          type: cuda_syevj_eigenclip
+          block_size: ${pc.eigenclip.block_size}
+          eigenvalue_threshold: ${pc.eigenclip.eigenvalue_threshold}
+          max_eigenvalues: ${pc.eigenclip.max_eigenvalues}
+          power_normalise: ${pc.eigenclip.power_normalise}
+      - implementation:
+          type: cpu_static_channel_mask
+          frequency_ranges:
+${pc.static_channel_mask.frequency_ranges.collect { range -> "            - [${range[0]}, ${range[1]}]" }.join('\n')}"""
+    }
     """
     #!/bin/bash
     set -euo pipefail
@@ -350,33 +402,7 @@ rfi_mitigation:
   implementation:
     type: cpu_rfi_chain
     chain:
-      - implementation:
-          type: cuda_fourier_mask
-          fft_length: ${pc.fourier_mask.fft_length}
-          noise_fraction: ${pc.fourier_mask.noise_fraction}
-          use_log: ${pc.fourier_mask.use_log}
-          strong_z: ${pc.fourier_mask.strong_z}
-          weak_z: ${pc.fourier_mask.weak_z}
-          channel_strong_z: ${pc.fourier_mask.channel_strong_z}
-          channel_weak_z: ${pc.fourier_mask.channel_weak_z}
-          min_weak_channel_fraction: ${pc.fourier_mask.min_weak_channel_fraction}
-          neighbour_chan_radius: ${pc.fourier_mask.neighbour_chan_radius}
-          neighbour_bin_radius: ${pc.fourier_mask.neighbour_bin_radius}
-          dilate_chan: ${pc.fourier_mask.dilate_chan}
-          dilate_bin: ${pc.fourier_mask.dilate_bin}
-          k_min: ${pc.fourier_mask.k_min}
-          replacement: ${pc.fourier_mask.replacement}
-          scale_floor: ${pc.fourier_mask.scale_floor}
-      - implementation:
-          type: cuda_syevj_eigenclip
-          block_size: ${pc.eigenclip.block_size}
-          eigenvalue_threshold: ${pc.eigenclip.eigenvalue_threshold}
-          max_eigenvalues: ${pc.eigenclip.max_eigenvalues}
-          power_normalise: ${pc.eigenclip.power_normalise}
-      - implementation:
-          type: cpu_static_channel_mask
-          frequency_ranges:
-${pc.static_channel_mask.frequency_ranges.collect { range -> "            - [${range[0]}, ${range[1]}]" }.join('\n')}
+${chain_yaml}
 output:
   nbits: ${pc.output.nbits}
   max_spectra_per_file: ${pc.output.max_spectra_per_file}
