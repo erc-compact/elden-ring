@@ -886,7 +886,7 @@ process search_fold_merge {
     tuple val(pointing), val(cluster), val(beam_name), val(beam_id), val(utc_start), val(ra), val(dec), val(cdm), val(fft_size), val(segments), val(segment_id), val(fil_base_name), path(filtered_candidate_csv), path(ars), path(cands)
 
     output:
-    tuple val(pointing), val(cluster),val(beam_name), val(beam_id), val(utc_start), val(ra), val(dec), val(cdm), val(fft_size), val(segments), val(segment_id), val(fil_base_name), path(filtered_candidate_csv), val("${params.basedir}/${params.runID}/${cluster}/${utc_start}/${beam_name}/segment_${segments}/${segments}${segment_id}/FOLDING/PNG"), path(ars), path("*master.cands"), path("search_fold_cands*picked.csv")
+    tuple val(pointing), val(cluster),val(beam_name), val(beam_id), val(utc_start), val(ra), val(dec), val(cdm), val(fft_size), val(segments), val(segment_id), val(fil_base_name), path(filtered_candidate_csv), val("${params.basedir}/${params.runID}/${cluster}/${utc_start}/${beam_name}/segment_${segments}/${segments}${segment_id}/FOLDING/PNG"), path("*.ar", includeInputs: true), path("*master.cands"), path("search_fold_cands*picked.csv")
 
     script:
     """
